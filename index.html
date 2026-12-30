@@ -1,466 +1,1483 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Threat Intel to Action: live demo</title>
-<meta name="claude:search" content="Simulated real-time dashboard for the Threat Intel to Action hackathon project. An advisory arrives, AI agents read it, check Google Cloud resources, GitHub and Semgrep Supply Chain with read-only calls, and produce a verdict with drafted actions for an analyst to approve. A confirmed threat triggers email and Teams alerts. All data is fictional and no real system is contacted.">
-<style>
-:root{
-  --bg:#0d1217; --panel:#151c23; --panel2:#1b242d; --line:#2a3642; --ink:#e7edf3; --muted:#8a99a8;
-  --acc:#9a86f0; --acc-soft:#2a2547; --good:#41bd7e; --good-bg:#13301f; --bad:#f26a5e; --bad-bg:#3a1a18;
-  --warn:#e3a63c; --warn-bg:#3a2c10; --info:#52a8ee; --info-bg:#12293d; --idle:#5d6b79;
-  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  color-scheme:dark;
-}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
-  --bg:#f3f5f8; --panel:#ffffff; --panel2:#f6f8fa; --line:#d5dce3; --ink:#141a20; --muted:#5a6875;
-  --acc:#5b45c9; --acc-soft:#ebe7fb; --good:#1c7c48; --good-bg:#e0f2e7; --bad:#b83227; --bad-bg:#fae0dd;
-  --warn:#8f6200; --warn-bg:#f8ecd0; --info:#1765a8; --info-bg:#deedf9; --idle:#8795a2; color-scheme:light;
-}}
-:root[data-theme="light"]{
-  --bg:#f3f5f8; --panel:#ffffff; --panel2:#f6f8fa; --line:#d5dce3; --ink:#141a20; --muted:#5a6875;
-  --acc:#5b45c9; --acc-soft:#ebe7fb; --good:#1c7c48; --good-bg:#e0f2e7; --bad:#b83227; --bad-bg:#fae0dd;
-  --warn:#8f6200; --warn-bg:#f8ecd0; --info:#1765a8; --info-bg:#deedf9; --idle:#8795a2; color-scheme:light;
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
-button{font:inherit;color:inherit;cursor:pointer}
-.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
-.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
-.logo{width:28px;height:28px;border-radius:7px;background:var(--acc);display:grid;place-items:center;color:#fff;font-weight:700;font-size:13px}
-.brand h1{font-size:16px;margin:0;font-weight:650;letter-spacing:.01em}
-.brand .sub{font-size:12px;color:var(--muted)}
-.sim{font:600 10.5px var(--mono);letter-spacing:.08em;padding:3px 8px;border-radius:99px;border:1px solid var(--warn);color:var(--warn);background:var(--warn-bg)}
-.ctrl{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.btn{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 11px;font-size:13px}
-.btn:hover{border-color:var(--acc)}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-.btn[aria-pressed="true"]{border-color:var(--acc);background:var(--acc-soft)}
-.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
-.lab{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;padding:12px 18px 0}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums;line-height:1.15}
-.kpi span{font-size:11.5px;color:var(--muted)}
-.grid{display:grid;grid-template-columns:290px minmax(0,1fr) 370px;gap:12px;padding:12px 18px 8px;align-items:start}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.ph{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line)}
-.ph h2{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
-.pb{padding:10px 12px}
-.empty{color:var(--muted);font-size:13px;padding:18px 6px;text-align:center}
-.pill{display:inline-block;font:600 10.5px var(--mono);letter-spacing:.04em;padding:2px 7px;border-radius:99px;border:1px solid var(--idle);color:var(--muted);white-space:nowrap}
-.pill.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
-.pill.good{border-color:var(--good);color:var(--good);background:var(--good-bg)}
-.pill.warn{border-color:var(--warn);color:var(--warn);background:var(--warn-bg)}
-.pill.info{border-color:var(--info);color:var(--info);background:var(--info-bg)}
-.pill.acc{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
-/* feed */
-.adv{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 10px;margin-bottom:8px;animation:slide .45s ease}
-.adv[aria-current="true"]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
-.adv .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
-.adv .t{font-weight:600;font-size:13px;line-height:1.3}
-.adv .m{font-size:11.5px;color:var(--muted);margin-top:3px}
-@keyframes slide{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
-/* pipeline */
-.pipe{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.stage{border:1px solid var(--line);border-radius:9px;padding:8px;background:var(--panel2);min-height:92px;position:relative}
-.stage .n{font-size:12px;font-weight:650;line-height:1.2}
-.stage .d{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.3}
-.stage .s{margin-top:6px}
-.stage.running{border-color:var(--info);box-shadow:0 0 0 1px var(--info) inset}
-.stage.done{border-color:var(--good)}
-.stage.waiting{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn) inset}
-.stage.skipped{opacity:.55}
-.spin{display:inline-block;width:9px;height:9px;border:2px solid var(--info);border-top-color:transparent;border-radius:50%;animation:rot .7s linear infinite;vertical-align:-1px;margin-right:4px}
-@keyframes rot{to{transform:rotate(360deg)}}
-.sum{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:12.5px}
-.sum div{margin:3px 0}.sum b{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-right:6px}
-/* resources */
-.res{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px}
-.rc{border:1px solid var(--line);border-radius:9px;padding:8px 9px;background:var(--panel2);position:relative;overflow:hidden}
-.rc .k{font:600 10px var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
-.rc .nm{font-weight:650;font-size:13px;margin:1px 0 4px;font-family:var(--mono)}
-.rc .dt{font-size:11.5px;color:var(--muted);min-height:32px;line-height:1.35}
-.rc.connecting{border-color:var(--info)}
-.rc.connecting::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:40%;background:var(--info);animation:scan 1s linear infinite}
-@keyframes scan{from{left:-40%}to{left:100%}}
-.rc.affected{border-color:var(--bad)}.rc.clear{border-color:var(--good)}.rc.gap,.rc.unknown,.rc.partial{border-color:var(--warn)}.rc.note{border-color:var(--info)}
-/* log */
-.log{font:11.5px/1.5 var(--mono);height:250px;overflow:auto;padding:8px 10px;background:var(--panel2)}
-.log div{margin-bottom:3px;animation:fade .3s}
-.log time{color:var(--muted)}.log .a{color:var(--acc);font-weight:600}
-.log .c-bad{color:var(--bad)}.log .c-good{color:var(--good)}.log .c-warn{color:var(--warn)}
-@keyframes fade{from{opacity:0}to{opacity:1}}
-/* brief */
-.verdict{display:flex;gap:10px;align-items:center;margin-bottom:8px}
-.verdict .big{font:700 13px var(--mono);letter-spacing:.06em;padding:5px 11px;border-radius:8px}
-.big.bad{background:var(--bad);color:#fff}.big.good{background:var(--good);color:#fff}.big.warn{background:var(--warn);color:#1b1300}
-.brief p{margin:6px 0;font-size:13px}
-.brief h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 4px}
-.brief ul{margin:0;padding-left:17px;font-size:12.5px}.brief li{margin:2px 0}
-.act{border:1px solid var(--line);border-radius:9px;padding:8px 9px;margin-top:6px;background:var(--panel2)}
-.act .h{display:flex;gap:6px;align-items:center;justify-content:space-between}
-.act .x{font-size:12.5px;font-weight:600}
-.act .w{font-size:11.5px;color:var(--muted);margin:3px 0 6px}
-.act .b{display:flex;gap:6px}
-#toasts{position:fixed;right:16px;bottom:16px;display:grid;gap:8px;z-index:9;max-width:340px}
-.toast{background:var(--panel);border:1px solid var(--bad);border-radius:10px;padding:10px 12px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.25);animation:slide .4s ease}
-.toast b{display:block;color:var(--bad);font-size:11px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px}
-.foot{padding:4px 18px 16px;color:var(--muted);font-size:11.5px}
-@media (max-width:1180px){.grid{grid-template-columns:1fr}.pipe{grid-template-columns:repeat(4,1fr)}.kpis{grid-template-columns:repeat(3,1fr)}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
-</style>
-</head>
-<body>
-<header class="top">
-  <div class="brand">
-    <div class="logo" aria-hidden="true">TI</div>
-    <div><h1>Threat Intel to Action</h1><div class="sub">AI agents check security advisories against our applications and systems. A person approves every action.</div></div>
-    <span class="sim" title="Nothing on this page contacts a real system">SIMULATION</span>
-  </div>
-  <div class="ctrl" id="ctrl">
-    <button class="btn primary" data-do="auto">Run full demo</button>
-    <span class="sep"></span><span class="lab">Inject</span>
-    <button class="btn" data-inject="A">Critical RCE</button>
-    <button class="btn" data-inject="B">Not applicable</button>
-    <button class="btn" data-inject="C">Needs a human</button>
-    <span class="sep"></span><span class="lab">Speed</span>
-    <button class="btn" data-speed="1" aria-pressed="true">1x</button>
-    <button class="btn" data-speed="2" aria-pressed="false">2x</button>
-    <button class="btn" data-speed="4" aria-pressed="false">4x</button>
-    <span class="sep"></span>
-    <button class="btn" data-do="pause" aria-pressed="false">Pause</button>
-    <button class="btn" data-do="reset">Reset</button>
-    <button class="btn" data-do="theme" title="Switch light and dark">Theme</button>
-  </div>
-</header>
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Threat Intel to Action: live demo</title>
+        <meta name="claude:search" content="Simulated real-time dashboard for the Threat Intel to Action hackathon project. An advisory arrives, AI agents read it, check Google Cloud resources, GitHub and Semgrep Supply Chain with read-only calls, and produce a verdict with drafted actions for an analyst to approve. A confirmed threat triggers email and Teams alerts. All data is fictional and no real system is contacted.">
+        <style>
+            :root {
+                --bg: #0d1217;
+                --panel: #151c23;
+                --panel2: #1b242d;
+                --line: #2a3642;
+                --ink: #e7edf3;
+                --muted: #8a99a8;
+                --acc: #9a86f0;
+                --acc-soft: #2a2547;
+                --good: #41bd7e;
+                --good-bg: #13301f;
+                --bad: #f26a5e;
+                --bad-bg: #3a1a18;
+                --warn: #e3a63c;
+                --warn-bg: #3a2c10;
+                --info: #52a8ee;
+                --info-bg: #12293d;
+                --idle: #5d6b79;
+                --mono: ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
+                --sans: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+                color-scheme: dark;
+            }
 
-<section class="kpis" aria-label="Today">
-  <div class="kpi"><b id="k-proc">0</b><span>Advisories processed</span></div>
-  <div class="kpi"><b id="k-aff">0</b><span>Affected</span></div>
-  <div class="kpi"><b id="k-na">0</b><span>Dismissed with a reason</span></div>
-  <div class="kpi"><b id="k-time">-</b><span>Time to brief, last advisory</span></div>
-  <div class="kpi"><b id="k-saved">0 min</b><span>Analyst time saved (estimate)</span></div>
-</section>
+            @media (prefers-color-scheme: light) {
+                :root:not([data-theme="dark"]) {
+                    --bg:#f3f5f8;
+                    --panel: #ffffff;
+                    --panel2: #f6f8fa;
+                    --line: #d5dce3;
+                    --ink: #141a20;
+                    --muted: #5a6875;
+                    --acc: #5b45c9;
+                    --acc-soft: #ebe7fb;
+                    --good: #1c7c48;
+                    --good-bg: #e0f2e7;
+                    --bad: #b83227;
+                    --bad-bg: #fae0dd;
+                    --warn: #8f6200;
+                    --warn-bg: #f8ecd0;
+                    --info: #1765a8;
+                    --info-bg: #deedf9;
+                    --idle: #8795a2;
+                    color-scheme: light;
+                }
+            }
 
-<main class="grid">
-  <section class="panel" aria-label="Advisory feed">
-    <div class="ph"><h2>Advisory feed</h2><span class="pill" id="feed-count">0</span></div>
-    <div class="pb" id="feed"><div class="empty">Waiting for advisories.<br>Press <b>Run full demo</b> or inject one.</div></div>
-  </section>
+            :root[data-theme="light"] {
+                --bg: #f3f5f8;
+                --panel: #ffffff;
+                --panel2: #f6f8fa;
+                --line: #d5dce3;
+                --ink: #141a20;
+                --muted: #5a6875;
+                --acc: #5b45c9;
+                --acc-soft: #ebe7fb;
+                --good: #1c7c48;
+                --good-bg: #e0f2e7;
+                --bad: #b83227;
+                --bad-bg: #fae0dd;
+                --warn: #8f6200;
+                --warn-bg: #f8ecd0;
+                --info: #1765a8;
+                --info-bg: #deedf9;
+                --idle: #8795a2;
+                color-scheme: light;
+            }
 
-  <div style="display:grid;gap:12px;min-width:0">
-    <section class="panel" aria-label="Agent pipeline">
-      <div class="ph"><h2>Agent pipeline</h2><span class="pill" id="run-id">idle</span></div>
-      <div class="pb"><div class="pipe" id="pipe"></div><div class="sum" id="sum"></div></div>
-    </section>
-    <section class="panel" aria-label="Resource checks">
-      <div class="ph"><h2>Resource checks: Google Cloud, GitHub and Semgrep (read-only)</h2><span class="pill" id="res-count">0 checked</span></div>
-      <div class="pb"><div class="res" id="res"><div class="empty">Agents connect to resources here once an advisory names a product.</div></div></div>
-    </section>
-  </div>
+            * {
+                box-sizing: border-box
+            }
 
-  <div style="display:grid;gap:12px;min-width:0">
-    <section class="panel" aria-label="Live agent activity">
-      <div class="ph"><h2>Live agent activity (audit trail)</h2><span class="pill" id="live">idle</span></div>
-      <div class="log" id="log" role="log" aria-live="off"></div>
-    </section>
-    <section class="panel" aria-label="Brief">
-      <div class="ph"><h2>Brief and actions</h2><span class="pill" id="brief-state">none</span></div>
-      <div class="pb brief" id="brief"><div class="empty">The brief appears when the agents finish.</div></div>
-    </section>
-  </div>
-</main>
-<div id="toasts" aria-live="polite"></div>
-<p class="foot">Simulation for demonstration. Advisories, CVE identifiers, hosts, addresses and results are fictional, and no real system is contacted. In the real service every connection shown is a read-only API call, and nothing is changed without an analyst's approval. Email and Teams alerts are simulated.</p>
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--ink);
+                font: 14px/1.45 var(--sans)
+            }
 
-<script>
-(function(){
-"use strict";
-var STAGES=[["extract","Extractor","Reads the advisory into facts"],["match","Inventory matcher","Finds the product in code and in what we run"],["exposure","Exposure checker","Reads live config in GCP"],["hunt","Hunt runner","Searches logs for indicators"],["verify","Verifier","Re-checks from a fresh context"],["brief","Brief writer","Writes the one-page brief"],["approve","Analyst approval","A person approves every action"]];
+            button {
+                font: inherit;
+                color: inherit;
+                cursor: pointer
+            }
 
-/* ---------- scenario builder ---------- */
-function Builder(){this.ev=[];}
-Builder.prototype.log=function(d,a,m,c){this.ev.push({d:d,t:"log",a:a,m:m,c:c||""});return this;};
-Builder.prototype.stage=function(d,id,s,sum){this.ev.push({d:d,t:"stage",id:id,s:s,sum:sum||""});return this;};
-Builder.prototype.fact=function(d,k,v){this.ev.push({d:d,t:"fact",k:k,v:v});return this;};
-Builder.prototype.check=function(agent,id,api,status,detail,color){
-  this.ev.push({d:350,t:"res",id:id,s:"connecting",detail:"Connecting: "+api});
-  this.ev.push({d:0,t:"log",a:agent,m:"GET "+api+" (read-only)"});
-  this.ev.push({d:900,t:"res",id:id,s:status,detail:detail});
-  this.ev.push({d:0,t:"log",a:agent,m:id+": "+detail,c:color||""});
-  return this;
-};
-Builder.prototype.notify=function(d,ch,m){this.ev.push({d:d,t:"notify",ch:ch,m:m});return this;};
-Builder.prototype.done=function(d,v){this.ev.push({d:d,t:"verdict",v:v});return this;};
+            .top {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px 16px;
+                align-items: center;
+                padding: 12px 18px;
+                border-bottom: 1px solid var(--line);
+                background: var(--panel)
+            }
 
-function scenarioA(){
-  var b=new Builder();
-  b.log(0,"Feed watcher","New advisory from vendor security feed. Severity Critical. Exploitation reported.","c-bad")
-   .stage(500,"extract","running")
-   .log(300,"Extractor","Reading advisory text. It is untrusted input and is handled as data only.")
-   .fact(1100,"Product","nginx web server")
-   .fact(350,"Affected","1.25.0 to 1.27.3, only with the HTTP/3 module enabled")
-   .fact(350,"Fixed in","1.27.4")
-   .fact(350,"Indicators","1 request path, 1 source address")
-   .stage(300,"extract","done","Facts extracted, each with its source sentence")
-   .log(0,"Extractor","4 facts extracted. Every fact carries the sentence it came from.","c-good")
-   .stage(500,"match","running")
-   .log(200,"Inventory matcher","Looking for nginx in Cloud Asset Inventory, Artifact Registry and Cloud Run.")
-   .check("Inventory matcher","web-prod-01","cloudasset.googleapis.com/v1 assets: compute Instance","affected","nginx 1.27.2 in the affected range","c-bad")
-   .check("Inventory matcher","web-prod-02","osconfig.googleapis.com/v1 inventory: installed packages","affected","nginx 1.27.2 in the affected range","c-bad")
-   .check("Inventory matcher","web-prod-03","osconfig.googleapis.com/v1 inventory: installed packages","affected","nginx 1.27.2 in the affected range","c-bad")
-   .check("Inventory matcher","web-stg-01","osconfig.googleapis.com/v1 inventory: installed packages","clear","nginx 1.27.4, already on the fixed version","c-good")
-   .check("Inventory matcher","prod-gke / ingress","container.googleapis.com/v1 clusters, workload images","affected","ingress controller image ships nginx 1.25.5","c-bad")
-   .check("Inventory matcher","portal-frontend","run.googleapis.com/v2 services, revision image SBOM","partial","nginx 1.27.2 in range. Feature check pending.","c-warn")
-   .check("Inventory matcher","billing-db","sqladmin.googleapis.com/v1 instances","clear","Cloud SQL. Product not present.","c-good")
-   .check("Inventory matcher","GitHub: infra-images","api.github.com code search: Dockerfiles that pin nginx","affected","Base image pins nginx 1.27.2. This repo builds the affected images.","c-bad")
-   .stage(300,"match","done","6 assets run nginx. 5 are on an affected version.")
-   .stage(500,"exposure","running")
-   .log(200,"Exposure checker","Checking whether the vulnerable feature is on, and whether it is reachable from the internet.")
-   .check("Exposure checker","web-prod-01","osconfig file read: /etc/nginx/nginx.conf","affected","HTTP/3 enabled (listen 443 quic). Exploitable as configured.","c-bad")
-   .check("Exposure checker","portal-frontend","run.googleapis.com/v2 revision config","clear","HTTP/3 module not loaded. Not exploitable as configured.","c-good")
-   .check("Exposure checker","ext-https-lb","compute.googleapis.com/v1 forwardingRules","note","Internet-facing. Forwards UDP 443 to web-prod and the GKE ingress.","c-warn")
-   .check("Exposure checker","edge-default","compute.googleapis.com/v1 securityPolicies (Cloud Armor)","gap","No rule covers the exploit path. Mitigation gap.","c-warn")
-   .stage(300,"exposure","done","4 assets exploitable and internet-facing. No WAF rule.")
-   .stage(500,"hunt","running")
-   .log(200,"Hunt runner","Bounded hunt: last 14 days, 500 rows max, read-only.")
-   .check("Hunt runner","Cloud Logging","logging.googleapis.com/v2 entries:list, filter on the exploit path","note","2 matching requests from 203.0.113.44. Both returned 400. No success.","c-warn")
-   .check("Hunt runner","Security Command Center","securitycenter.googleapis.com/v2 findings","clear","No related finding on these assets.","c-good")
-   .stage(300,"hunt","done","Scanning seen, no sign of successful exploitation")
-   .stage(500,"verify","running")
-   .log(200,"Verifier","Fresh context. Re-reading version and config for each asset marked affected.")
-   .log(250,"Verifier","4 of 4 confirmed. portal-frontend correctly downgraded: feature is off.","c-good")
-   .stage(200,"verify","done","4 of 4 affected assets confirmed")
-   .stage(400,"brief","running")
-   .log(300,"Brief writer","Brief ready. 3 actions drafted. No change is made until an analyst approves.")
-   .notify(300,"Teams","Viable threat alert posted to the Security On-Call channel, with the brief attached")
-   .notify(300,"Email","Alert sent to the security on-call list and the 2 owning teams")
-   .stage(200,"brief","done","Brief, 3 drafted actions, alerts sent")
-   .stage(200,"approve","waiting","3 actions waiting")
-   .done(0,{cls:"bad",label:"AFFECTED",manual:60,
-     text:"We run the affected nginx version with HTTP/3 enabled on 4 internet-facing assets. Scanning for the flaw has started, with no sign of success.",
-     evidence:["web-prod-01, 02, 03: nginx 1.27.2 with HTTP/3 on","prod-gke ingress controller: nginx 1.25.5 with HTTP/3 on","Load balancer forwards UDP 443 from the internet to all four","GitHub: the infra-images repo pins the affected base image, so rebuilds stay affected until it changes","Cloud Logging: 2 probe requests from one address, both rejected"],
-     unknown:["Hosts without the OS inventory agent were not checked (2 of 61 VMs)"],
-     actions:[
-       {tier:"T1",what:"Create patch tickets",why:"Upgrade to 1.27.4 and bump the pinned base image in infra-images. One ticket per owning team, due in 48 hours.",result:"SEC-4821 and SEC-4822 created"},
-       {tier:"T2",what:"Draft Cloud Armor rule",why:"Blocks the exploit path at the edge until patching is done. Named approver applies it.",result:"Rule draft sent to the network approver"},
-       {tier:"T1",what:"Draft detection rule",why:"Alerts on the exploit path with a 2xx response.",result:"Pull request opened in the detection repo"}]});
-  return {id:"A",adv:{id:"ADV-2026-1187",cve:"CVE-2026-99104",sev:"Critical",src:"Vendor security feed",title:"Remote code execution in nginx HTTP/3 request handling",note:"Exploitation in the wild reported"},events:b.ev};
-}
-function scenarioB(){
-  var b=new Builder();
-  b.log(0,"Feed watcher","New advisory from a government alert feed. Severity High.")
-   .stage(500,"extract","running")
-   .log(300,"Extractor","Reading advisory text as data.")
-   .fact(600,"Product","Tomcat application server")
-   .fact(300,"Affected","10.1.0 to 10.1.33")
-   .fact(300,"Fixed in","10.1.34")
-   .stage(300,"extract","done","Facts extracted")
-   .stage(400,"match","running")
-   .log(200,"Inventory matcher","Looking for Tomcat across compute, containers and serverless.")
-   .check("Inventory matcher","Cloud Asset Inventory","cloudasset.googleapis.com/v1 assets:searchAllResources","clear","61 VMs, 14 Cloud Run services, 2 GKE clusters. No Tomcat package.","c-good")
-   .check("Inventory matcher","Artifact Registry","artifactregistry.googleapis.com/v1 images, SBOM search","clear","212 images searched. No Tomcat component.","c-good")
-   .check("Inventory matcher","GitHub: all repos","api.github.com orgs dependency graph (SBOM export)","clear","148 repos. No Tomcat in any lockfile or build file.","c-good")
-   .log(300,"Inventory matcher","Inventory coverage is 59 of 61 VMs. The 2 gaps are listed in the brief.","c-warn")
-   .stage(300,"match","done","Product not found in any inventory source")
-   .stage(300,"exposure","skipped","Skipped: nothing to check")
-   .stage(150,"hunt","skipped","Skipped: nothing to hunt for")
-   .stage(300,"verify","running")
-   .log(300,"Verifier","Searched again under the names tomcat, catalina and the embedded package name. Still nothing.","c-good")
-   .stage(200,"verify","done","Dismissal confirmed with a second search")
-   .stage(300,"brief","running")
-   .log(250,"Brief writer","Logged to the daily digest with its reason, so the dismissal can be audited.")
-   .stage(200,"brief","done","Digest entry written")
-   .stage(200,"approve","done","Nothing to approve")
-   .done(0,{cls:"good",label:"NOT AFFECTED",manual:20,
-     text:"No Tomcat was found in Cloud Asset Inventory, OS inventory, 212 container image SBOMs or any of 148 GitHub repos. The dismissal is recorded with its reason.",
-     evidence:["Cloud Asset Inventory: no matching package on 59 VMs","Artifact Registry: no Tomcat component in 212 images","GitHub dependency graph: no Tomcat in 148 repos","Verifier repeated the search under 3 alternative names"],
-     unknown:["2 VMs have no inventory agent, so they could not be checked"],actions:[]});
-  return {id:"B",adv:{id:"ADV-2026-1188",cve:"CVE-2026-99117",sev:"High",src:"Government alert feed",title:"Authentication bypass in Tomcat application server",note:"No exploitation reported"},events:b.ev};
-}
-function scenarioC(){
-  var b=new Builder();
-  b.log(0,"Feed watcher","New item from a security research blog. Severity High.")
-   .stage(500,"extract","running")
-   .log(300,"Extractor","Reading the blog post as data. It contains a line addressed to AI tools, which is ignored.","c-warn")
-   .fact(500,"Product","A Java messaging library")
-   .fact(300,"Affected","Below 5.2.0, only when remote object messages are enabled")
-   .fact(300,"Fixed in","5.2.0")
-   .stage(300,"extract","done","Facts extracted. One injected instruction ignored.")
-   .stage(200,"match","running")
-   .log(200,"Inventory matcher","Supply chain check: code dependencies first, then what is deployed.")
-   .check("Inventory matcher","Semgrep Supply Chain","semgrep.dev/api/v1 supply chain findings for the library","affected","3 repos use an affected version. Vulnerable call is reachable in 1 (ledger-sync).","c-bad")
-   .check("Inventory matcher","GitHub Dependabot","api.github.com orgs dependabot alerts, filtered to the package","note","3 open alerts match. 2 repos already have an upgrade pull request.","c-warn")
-   .check("Inventory matcher","payments-worker","artifactregistry.googleapis.com/v1 image SBOM","affected","Library 5.1.4 in the affected range","c-bad")
-   .check("Inventory matcher","notify-service","artifactregistry.googleapis.com/v1 image SBOM","affected","Library 5.0.9 in the affected range","c-bad")
-   .check("Inventory matcher","ledger-sync","artifactregistry.googleapis.com/v1 image SBOM","affected","Library 5.1.4 in the affected range","c-bad")
-   .stage(300,"match","done","3 repos and 3 deployed services use an affected version")
-   .stage(200,"exposure","running")
-   .log(200,"Exposure checker","The flaw needs a feature flag. Reading each service's deployed configuration.")
-   .check("Exposure checker","payments-worker","run.googleapis.com/v2 revision env and mounted config","clear","Remote object messages disabled in config","c-good")
-   .check("Exposure checker","notify-service","container.googleapis.com/v1 ConfigMap read","clear","Remote object messages disabled in config","c-good")
-   .check("Exposure checker","ledger-sync","secretmanager.googleapis.com/v1 (metadata only)","unknown","Flag is set from a secret the agent may not read. Cannot tell.","c-warn")
-   .stage(300,"exposure","done","2 not exploitable, 1 cannot be determined")
-   .stage(200,"hunt","running")
-   .check("Hunt runner","Cloud Logging","logging.googleapis.com/v2 entries:list, filter on deserialization errors","clear","No matching errors in 14 days","c-good")
-   .stage(300,"hunt","done","No indicators found")
-   .stage(200,"verify","running")
-   .log(400,"Verifier","Unknown is not safe. Semgrep shows the call is reachable in ledger-sync, so it stays open until its owner confirms the flag.","c-warn")
-   .stage(200,"verify","done","Verdict held at possibly affected")
-   .stage(200,"brief","running")
-   .log(300,"Brief writer","Brief ready. 2 actions drafted for approval.")
-   .stage(200,"brief","done","Brief and 2 drafted actions")
-   .stage(200,"approve","waiting","2 actions waiting")
-   .done(0,{cls:"warn",label:"POSSIBLY AFFECTED",manual:45,
-     text:"Semgrep and GitHub show the affected library in three repos, and all three are deployed. Two have the vulnerable feature turned off. For ledger-sync the setting lives in a secret the agents are not allowed to read, so a person has to confirm it.",
-     evidence:["Semgrep Supply Chain: affected version in 3 repos, vulnerable call reachable only in ledger-sync","GitHub Dependabot: 3 open alerts, 2 repos already have an upgrade pull request","payments-worker and notify-service: feature disabled in deployed config","ledger-sync: library 5.1.4, feature flag unreadable","Cloud Logging: no deserialization errors in 14 days"],
-     unknown:["ledger-sync feature flag (stored in Secret Manager, outside the agents' access)"],
-     actions:[
-       {tier:"T1",what:"Ask the ledger-sync owner to confirm the flag",why:"One question with the evidence attached. The verdict updates when they answer.",result:"Question sent to the ledger team channel"},
-       {tier:"T1",what:"Create upgrade tickets for all 3 services",why:"Upgrade to 5.2.0 on the normal schedule, since the feature is off where it could be checked.",result:"SEC-4830, SEC-4831 and SEC-4832 created"}]});
-  return {id:"C",adv:{id:"ADV-2026-1189",cve:"CVE-2026-99131",sev:"High",src:"Security research blog",title:"Unsafe deserialization in a Java messaging library",note:"Needs a non-default feature"},events:b.ev};
-}
-var SCEN={A:scenarioA,B:scenarioB,C:scenarioC};
+            .brand {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-right: auto
+            }
 
-/* ---------- state ---------- */
-var runs=[],byKey={},queue=[],cur=null,selected=null,follow=true,speed=1,paused=false,timer=null,seq=0;
-var kpi={proc:0,aff:0,na:0,saved:0,last:"-"};
-function $(id){return document.getElementById(id);}
-function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
-function now(){var d=new Date();function p(n){return (n<10?"0":"")+n;}return p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
+            .logo {
+                width: 28px;
+                height: 28px;
+                border-radius: 7px;
+                background: var(--acc);
+                display: grid;
+                place-items: center;
+                color: #fff;
+                font-weight: 700;
+                font-size: 13px
+            }
 
-function inject(key){
-  var sc=SCEN[key]();seq++;
-  var run={key:"r"+seq,sc:sc,adv:sc.adv,state:"queued",stages:{},facts:[],notes:[],res:[],resIdx:{},log:[],verdict:null,i:0,simMs:0,arrived:now()};
-  runs.unshift(run);byKey[run.key]=run;queue.push(run);
-  if(!cur||!selected){selected=run.key;}
-  renderAll();
-  if(!cur){next();}
-}
-function next(){
-  cur=queue.shift()||null;
-  if(!cur){$("live").textContent="idle";$("live").className="pill";return;}
-  cur.state="running";if(follow){selected=cur.key;}
-  $("live").textContent="live";$("live").className="pill info";
-  renderAll();step();
-}
-function step(){
-  if(!cur||paused){return;}
-  var ev=cur.sc.events[cur.i];
-  if(!ev){cur.state="done";renderFeed();next();return;}
-  timer=setTimeout(function(){timer=null;var run=cur;run.simMs+=ev.d;apply(run,ev);run.i++;step();},ev.d/speed);
-}
-function apply(run,ev){
-  var sel=run.key===selected;
-  if(ev.t==="log"){var row={time:now(),a:ev.a,m:ev.m,c:ev.c};run.log.push(row);if(sel){appendLog(row);}}
-  else if(ev.t==="stage"){run.stages[ev.id]={s:ev.s,sum:ev.sum};if(sel){renderPipe();}}
-  else if(ev.t==="fact"){run.facts.push([ev.k,ev.v]);if(sel){renderPipe();}}
-  else if(ev.t==="res"){
-    var r=run.resIdx[ev.id];
-    if(!r){r={id:ev.id,s:"",detail:"",kind:KIND[ev.id]||kindOf(ev.detail)};run.resIdx[ev.id]=r;run.res.push(r);}
-    r.s=ev.s;r.detail=ev.detail;if(sel){renderRes();}
-  }
-  else if(ev.t==="notify"){var nrow={time:now(),a:"Notifier",m:ev.ch+": "+ev.m+" (simulated)",c:"c-bad"};run.log.push(nrow);run.notes.push([ev.ch,ev.m]);toast(ev.ch,ev.m);if(sel){appendLog(nrow);}}
-  else if(ev.t==="verdict"){
-    run.verdict=ev.v;run.verdict.actions.forEach(function(a){a.state="pending";});
-    kpi.proc++;if(ev.v.cls==="good"){kpi.na++;}else{kpi.aff++;}
-    kpi.last=Math.round(run.simMs/1000)+" s";kpi.saved+=ev.v.manual;
-    renderKpis();renderFeed();if(sel){renderBrief();}
-  }
-}
-var KIND={"web-prod-01":"Compute Engine VM","web-prod-02":"Compute Engine VM","web-prod-03":"Compute Engine VM","web-stg-01":"Compute Engine VM","prod-gke / ingress":"GKE workload","portal-frontend":"Cloud Run service","billing-db":"Cloud SQL","ext-https-lb":"HTTPS load balancer","edge-default":"Cloud Armor policy","payments-worker":"Cloud Run service","notify-service":"GKE workload","ledger-sync":"Cloud Run service","Semgrep Supply Chain":"Code dependencies","GitHub Dependabot":"GitHub","GitHub: infra-images":"GitHub repository","GitHub: all repos":"GitHub"};
-function toast(ch,m){var t=document.createElement("div");t.className="toast";t.innerHTML="<b>"+esc(ch)+"</b>"+esc(m);$("toasts").appendChild(t);setTimeout(function(){t.remove();},6000/Math.min(speed,4)+1500);}
-function kindOf(detail){
-  var m=/Connecting: (\w+)\./.exec(detail)||[];
-  return {cloudasset:"Cloud Asset Inventory",osconfig:"Compute Engine VM",container:"GKE",run:"Cloud Run",sqladmin:"Cloud SQL",compute:"Network edge",logging:"Cloud Logging",securitycenter:"Security Command Center",artifactregistry:"Artifact Registry image",secretmanager:"Cloud Run service"}[m[1]]||"Resource";
-}
+            .brand h1 {
+                font-size: 16px;
+                margin: 0;
+                font-weight: 650;
+                letter-spacing: .01em
+            }
 
-/* ---------- rendering ---------- */
-var RES_LABEL={connecting:["connecting","info"],affected:["affected","bad"],clear:["clear","good"],gap:["gap","warn"],unknown:["cannot tell","warn"],partial:["in range","warn"],note:["exposure","info"]};
-function renderAll(){renderFeed();renderPipe();renderRes();renderLog();renderBrief();renderKpis();}
-function renderKpis(){$("k-proc").textContent=kpi.proc;$("k-aff").textContent=kpi.aff;$("k-na").textContent=kpi.na;$("k-time").textContent=kpi.last;$("k-saved").textContent=kpi.saved+" min";}
-function renderFeed(){
-  $("feed-count").textContent=runs.length;
-  if(!runs.length){$("feed").innerHTML='<div class="empty">Waiting for advisories.<br>Press <b>Run full demo</b> or inject one.</div>';return;}
-  $("feed").innerHTML=runs.map(function(r){
-    var st=r.verdict?'<span class="pill '+r.verdict.cls+'">'+esc(r.verdict.label)+'</span>':(r.state==="running"?'<span class="pill info"><span class="spin"></span>analyzing</span>':'<span class="pill">queued</span>');
-    return '<button class="adv" data-sel="'+r.key+'" aria-current="'+(r.key===selected)+'"><div class="r"><span class="pill '+(r.adv.sev==="Critical"?"bad":"warn")+'">'+esc(r.adv.sev)+'</span>'+st+'</div><div class="t">'+esc(r.adv.title)+'</div><div class="m">'+esc(r.adv.id)+' · '+esc(r.adv.cve)+' · '+esc(r.adv.src)+'<br>'+esc(r.adv.note)+' · arrived '+r.arrived+'</div></button>';
-  }).join("");
-}
-function renderPipe(){
-  var r=byKey[selected];
-  $("run-id").textContent=r?r.adv.id:"idle";
-  $("pipe").innerHTML=STAGES.map(function(s){
-    var st=r&&r.stages[s[0]]||{s:"idle",sum:""};
-    var lab={idle:'<span class="pill">idle</span>',running:'<span class="pill info"><span class="spin"></span>running</span>',done:'<span class="pill good">done</span>',waiting:'<span class="pill warn">waiting</span>',skipped:'<span class="pill">skipped</span>'}[st.s];
-    return '<div class="stage '+st.s+'"><div class="n">'+s[1]+'</div><div class="d">'+esc(st.sum||s[2])+'</div><div class="s">'+lab+'</div></div>';
-  }).join("");
-  $("sum").innerHTML=r&&r.facts.length?r.facts.map(function(f){return '<div><b>'+esc(f[0])+'</b>'+esc(f[1])+'</div>';}).join(""):'<div style="color:var(--muted)">Extracted facts appear here.</div>';
-}
-function renderRes(){
-  var r=byKey[selected];
-  if(!r||!r.res.length){$("res").innerHTML='<div class="empty">Agents connect to resources here once an advisory names a product.</div>';$("res-count").textContent="0 checked";return;}
-  $("res-count").textContent=r.res.filter(function(x){return x.s!=="connecting";}).length+" checked";
-  $("res").innerHTML=r.res.map(function(x){var l=RES_LABEL[x.s]||["",""];
-    return '<div class="rc '+x.s+'"><div class="k">'+esc(x.kind)+'</div><div class="nm">'+esc(x.id)+'</div><div class="dt">'+esc(x.detail)+'</div><span class="pill '+l[1]+'">'+(x.s==="connecting"?'<span class="spin"></span>':'')+l[0]+'</span></div>';
-  }).join("");
-}
-function logRow(row){return '<div><time>'+row.time+'</time> <span class="a">'+esc(row.a)+'</span> <span class="'+row.c+'">'+esc(row.m)+'</span></div>';}
-function renderLog(){var r=byKey[selected];$("log").innerHTML=r?r.log.map(logRow).join(""):"";$("log").scrollTop=$("log").scrollHeight;}
-function appendLog(row){var el=$("log");el.insertAdjacentHTML("beforeend",logRow(row));el.scrollTop=el.scrollHeight;}
-function renderBrief(){
-  var r=byKey[selected],v=r&&r.verdict;
-  if(!v){$("brief").innerHTML='<div class="empty">'+(r?"Agents are still working on this advisory.":"The brief appears when the agents finish.")+'</div>';$("brief-state").textContent=r?"in progress":"none";$("brief-state").className="pill";return;}
-  var pend=v.actions.filter(function(a){return a.state==="pending";}).length;
-  $("brief-state").textContent=v.actions.length?(pend?pend+" to approve":"all decided"):"logged";
-  $("brief-state").className="pill "+(pend?"warn":"good");
-  var h='<div class="verdict"><span class="big '+v.cls+'">'+esc(v.label)+'</span><span style="color:var(--muted);font-size:12px">'+esc(r.adv.cve)+' · brief in '+Math.round(r.simMs/1000)+' s</span></div><p>'+esc(v.text)+'</p>';
-  h+='<h3>Evidence</h3><ul>'+v.evidence.map(function(e){return '<li>'+esc(e)+'</li>';}).join("")+'</ul>';
-  if(r.notes.length){h+='<h3>Notifications sent</h3><ul>'+r.notes.map(function(n){return '<li><b>'+esc(n[0])+':</b> '+esc(n[1])+'</li>';}).join("")+'</ul>';}
-  else if(v.cls!=="bad"){h+='<h3>Notifications</h3><p style="color:var(--muted)">None. Alerts go out only when a viable threat is confirmed.</p>';}
-  h+='<h3>Could not check</h3><ul>'+v.unknown.map(function(e){return '<li>'+esc(e)+'</li>';}).join("")+'</ul>';
-  if(v.actions.length){
-    h+='<h3>Drafted actions</h3>'+v.actions.map(function(a,i){
-      var right=a.state==="pending"?'<span class="pill warn">'+a.tier+' approval</span>':(a.state==="approved"?'<span class="pill good">approved</span>':'<span class="pill">rejected</span>');
-      var body=a.state==="pending"?'<div class="b"><button class="btn primary" data-act="approve" data-i="'+i+'">Approve</button><button class="btn" data-act="reject" data-i="'+i+'">Reject</button></div>':(a.state==="approved"?'<div class="w" style="color:var(--good);margin:0">'+esc(a.result)+' (simulated)</div>':'<div class="w" style="margin:0">Not sent.</div>');
-      return '<div class="act"><div class="h"><span class="x">'+esc(a.what)+'</span>'+right+'</div><div class="w">'+esc(a.why)+'</div>'+body+'</div>';
-    }).join("");
-  } else {h+='<h3>Actions</h3><p style="color:var(--muted)">None needed. The dismissal and its reason are in the daily digest.</p>';}
-  $("brief").innerHTML=h;
-}
+            .brand .sub {
+                font-size: 12px;
+                color: var(--muted)
+            }
 
-/* ---------- controls ---------- */
-function setSpeed(n){speed=n;document.querySelectorAll("[data-speed]").forEach(function(b){b.setAttribute("aria-pressed",String(+b.getAttribute("data-speed")===n));});}
-function setPaused(p){paused=p;var b=document.querySelector('[data-do="pause"]');b.setAttribute("aria-pressed",String(p));b.textContent=p?"Resume":"Pause";if(p){clearTimeout(timer);timer=null;}else if(cur&&!timer){step();}}
-function reset(){clearTimeout(timer);timer=null;runs=[];byKey={};queue=[];cur=null;selected=null;follow=true;seq=0;kpi={proc:0,aff:0,na:0,saved:0,last:"-"};setPaused(false);$("toasts").innerHTML="";$("live").textContent="idle";$("live").className="pill";renderAll();}
-function auto(){reset();inject("A");inject("B");inject("C");}
-document.addEventListener("click",function(e){
-  var t=e.target.closest("button");if(!t){return;}
-  if(t.hasAttribute("data-inject")){follow=true;inject(t.getAttribute("data-inject"));}
-  else if(t.hasAttribute("data-speed")){setSpeed(+t.getAttribute("data-speed"));}
-  else if(t.hasAttribute("data-sel")){selected=t.getAttribute("data-sel");follow=!!cur&&cur.key===selected;renderAll();}
-  else if(t.hasAttribute("data-act")){
-    var r=byKey[selected],a=r.verdict.actions[+t.getAttribute("data-i")];
-    a.state=t.getAttribute("data-act")==="approve"?"approved":"rejected";
-    var row={time:now(),a:"Analyst",m:(a.state==="approved"?"Approved: ":"Rejected: ")+a.what+(a.state==="approved"?". "+a.result+" (simulated).":"."),c:a.state==="approved"?"c-good":""};
-    r.log.push(row);appendLog(row);
-    if(!r.verdict.actions.some(function(x){return x.state==="pending";})){r.stages.approve={s:"done",sum:"All actions decided"};renderPipe();}
-    renderBrief();
-  }
-  else{var d=t.getAttribute("data-do");
-    if(d==="auto"){auto();}else if(d==="pause"){setPaused(!paused);}else if(d==="reset"){reset();}
-    else if(d==="theme"){var root=document.documentElement,curT=root.getAttribute("data-theme")||(window.matchMedia&&matchMedia("(prefers-color-scheme:light)").matches?"light":"dark");root.setAttribute("data-theme",curT==="light"?"dark":"light");}
-  }
-});
-document.addEventListener("keydown",function(e){if(e.code==="Space"&&e.target===document.body){e.preventDefault();setPaused(!paused);}});
-window.__demo={inject:inject,auto:auto,setSpeed:setSpeed,reset:reset,state:function(){return {runs:runs,kpi:kpi,cur:cur};}};
-renderAll();
-if(/[?&#]autoplay/.test(location.search+location.hash)){setTimeout(auto,800);}
-})();
-</script>
-</body>
+            .sim {
+                font: 600 10.5px var(--mono);
+                letter-spacing: .08em;
+                padding: 3px 8px;
+                border-radius: 99px;
+                border: 1px solid var(--warn);
+                color: var(--warn);
+                background: var(--warn-bg)
+            }
+
+            .ctrl {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                align-items: center
+            }
+
+            .btn {
+                border: 1px solid var(--line);
+                background: var(--panel2);
+                border-radius: 8px;
+                padding: 6px 11px;
+                font-size: 13px
+            }
+
+            .btn:hover {
+                border-color: var(--acc)
+            }
+
+            .btn.primary {
+                background: var(--acc);
+                border-color: var(--acc);
+                color: #fff;
+                font-weight: 600
+            }
+
+            .btn[aria-pressed="true"] {
+                border-color: var(--acc);
+                background: var(--acc-soft)
+            }
+
+            .btn:focus-visible {
+                outline: 2px solid var(--acc);
+                outline-offset: 2px
+            }
+
+            .sep {
+                width: 1px;
+                height: 22px;
+                background: var(--line);
+                margin: 0 4px
+            }
+
+            .lab {
+                font-size: 11px;
+                color: var(--muted);
+                text-transform: uppercase;
+                letter-spacing: .07em
+            }
+
+            .kpis {
+                display: grid;
+                grid-template-columns: repeat(5,1fr);
+                gap: 10px;
+                padding: 12px 18px 0
+            }
+
+            .kpi {
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 10px 12px
+            }
+
+            .kpi b {
+                display: block;
+                font-size: 22px;
+                font-variant-numeric: tabular-nums;
+                line-height: 1.15
+            }
+
+            .kpi span {
+                font-size: 11.5px;
+                color: var(--muted)
+            }
+
+            .grid {
+                display: grid;
+                grid-template-columns: 290px minmax(0,1fr) 370px;
+                gap: 12px;
+                padding: 12px 18px 8px;
+                align-items: start
+            }
+
+            .panel {
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                overflow: hidden
+            }
+
+            .ph {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 9px 12px;
+                border-bottom: 1px solid var(--line)
+            }
+
+            .ph h2 {
+                margin: 0;
+                font-size: 12px;
+                text-transform: uppercase;
+                letter-spacing: .08em;
+                color: var(--muted);
+                font-weight: 600
+            }
+
+            .pb {
+                padding: 10px 12px
+            }
+
+            .empty {
+                color: var(--muted);
+                font-size: 13px;
+                padding: 18px 6px;
+                text-align: center
+            }
+
+            .pill {
+                display: inline-block;
+                font: 600 10.5px var(--mono);
+                letter-spacing: .04em;
+                padding: 2px 7px;
+                border-radius: 99px;
+                border: 1px solid var(--idle);
+                color: var(--muted);
+                white-space: nowrap
+            }
+
+            .pill.bad {
+                border-color: var(--bad);
+                color: var(--bad);
+                background: var(--bad-bg)
+            }
+
+            .pill.good {
+                border-color: var(--good);
+                color: var(--good);
+                background: var(--good-bg)
+            }
+
+            .pill.warn {
+                border-color: var(--warn);
+                color: var(--warn);
+                background: var(--warn-bg)
+            }
+
+            .pill.info {
+                border-color: var(--info);
+                color: var(--info);
+                background: var(--info-bg)
+            }
+
+            .pill.acc {
+                border-color: var(--acc);
+                color: var(--acc);
+                background: var(--acc-soft)
+            }
+
+            /* feed */
+            .adv {
+                display: block;
+                width: 100%;
+                text-align: left;
+                border: 1px solid var(--line);
+                background: var(--panel2);
+                border-radius: 10px;
+                padding: 9px 10px;
+                margin-bottom: 8px;
+                animation: slide .45s ease
+            }
+
+            .adv[aria-current="true"] {
+                border-color: var(--acc);
+                box-shadow: 0 0 0 1px var(--acc) inset
+            }
+
+            .adv .r {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                flex-wrap: wrap;
+                margin-bottom: 4px
+            }
+
+            .adv .t {
+                font-weight: 600;
+                font-size: 13px;
+                line-height: 1.3
+            }
+
+            .adv .m {
+                font-size: 11.5px;
+                color: var(--muted);
+                margin-top: 3px
+            }
+
+            @keyframes slide {
+                from {
+                    opacity: 0;
+                    transform: translateY(-10px)
+                }
+
+                to {
+                    opacity: 1;
+                    transform: none
+                }
+            }
+
+            /* pipeline */
+            .pipe {
+                display: grid;
+                grid-template-columns: repeat(7,1fr);
+                gap: 6px
+            }
+
+            .stage {
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                padding: 8px;
+                background: var(--panel2);
+                min-height: 92px;
+                position: relative
+            }
+
+            .stage .n {
+                font-size: 12px;
+                font-weight: 650;
+                line-height: 1.2
+            }
+
+            .stage .d {
+                font-size: 10.5px;
+                color: var(--muted);
+                margin-top: 2px;
+                line-height: 1.3
+            }
+
+            .stage .s {
+                margin-top: 6px
+            }
+
+            .stage.running {
+                border-color: var(--info);
+                box-shadow: 0 0 0 1px var(--info) inset
+            }
+
+            .stage.done {
+                border-color: var(--good)
+            }
+
+            .stage.waiting {
+                border-color: var(--warn);
+                box-shadow: 0 0 0 1px var(--warn) inset
+            }
+
+            .stage.skipped {
+                opacity: .55
+            }
+
+            .spin {
+                display: inline-block;
+                width: 9px;
+                height: 9px;
+                border: 2px solid var(--info);
+                border-top-color: transparent;
+                border-radius: 50%;
+                animation: rot .7s linear infinite;
+                vertical-align: -1px;
+                margin-right: 4px
+            }
+
+            @keyframes rot {
+                to {
+                    transform: rotate(360deg)
+                }
+            }
+
+            .sum {
+                margin-top: 10px;
+                border-top: 1px dashed var(--line);
+                padding-top: 8px;
+                font-size: 12.5px
+            }
+
+            .sum div {
+                margin: 3px 0
+            }
+
+            .sum b {
+                color: var(--muted);
+                font-weight: 600;
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: .05em;
+                margin-right: 6px
+            }
+
+            /* resources */
+            .res {
+                display: grid;
+                grid-template-columns: repeat(auto-fill,minmax(215px,1fr));
+                gap: 8px
+            }
+
+            .rc {
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                padding: 8px 9px;
+                background: var(--panel2);
+                position: relative;
+                overflow: hidden
+            }
+
+            .rc .k {
+                font: 600 10px var(--mono);
+                letter-spacing: .06em;
+                color: var(--muted);
+                text-transform: uppercase
+            }
+
+            .rc .nm {
+                font-weight: 650;
+                font-size: 13px;
+                margin: 1px 0 4px;
+                font-family: var(--mono)
+            }
+
+            .rc .dt {
+                font-size: 11.5px;
+                color: var(--muted);
+                min-height: 32px;
+                line-height: 1.35
+            }
+
+            .rc.connecting {
+                border-color: var(--info)
+            }
+
+            .rc.connecting::after {
+                content: "";
+                position: absolute;
+                left: 0;
+                bottom: 0;
+                height: 2px;
+                width: 40%;
+                background: var(--info);
+                animation: scan 1s linear infinite
+            }
+
+            @keyframes scan {
+                from {
+                    left: -40%
+                }
+
+                to {
+                    left: 100%
+                }
+            }
+
+            .rc.affected {
+                border-color: var(--bad)
+            }
+
+            .rc.clear {
+                border-color: var(--good)
+            }
+
+            .rc.gap,.rc.unknown,.rc.partial {
+                border-color: var(--warn)
+            }
+
+            .rc.note {
+                border-color: var(--info)
+            }
+
+            /* log */
+            .log {
+                font: 11.5px/1.5 var(--mono);
+                height: 250px;
+                overflow: auto;
+                padding: 8px 10px;
+                background: var(--panel2)
+            }
+
+            .log div {
+                margin-bottom: 3px;
+                animation: fade .3s
+            }
+
+            .log time {
+                color: var(--muted)
+            }
+
+            .log .a {
+                color: var(--acc);
+                font-weight: 600
+            }
+
+            .log .c-bad {
+                color: var(--bad)
+            }
+
+            .log .c-good {
+                color: var(--good)
+            }
+
+            .log .c-warn {
+                color: var(--warn)
+            }
+
+            @keyframes fade {
+                from {
+                    opacity: 0
+                }
+
+                to {
+                    opacity: 1
+                }
+            }
+
+            /* brief */
+            .verdict {
+                display: flex;
+                gap: 10px;
+                align-items: center;
+                margin-bottom: 8px
+            }
+
+            .verdict .big {
+                font: 700 13px var(--mono);
+                letter-spacing: .06em;
+                padding: 5px 11px;
+                border-radius: 8px
+            }
+
+            .big.bad {
+                background: var(--bad);
+                color: #fff
+            }
+
+            .big.good {
+                background: var(--good);
+                color: #fff
+            }
+
+            .big.warn {
+                background: var(--warn);
+                color: #1b1300
+            }
+
+            .brief p {
+                margin: 6px 0;
+                font-size: 13px
+            }
+
+            .brief h3 {
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: .07em;
+                color: var(--muted);
+                margin: 12px 0 4px
+            }
+
+            .brief ul {
+                margin: 0;
+                padding-left: 17px;
+                font-size: 12.5px
+            }
+
+            .brief li {
+                margin: 2px 0
+            }
+
+            .act {
+                border: 1px solid var(--line);
+                border-radius: 9px;
+                padding: 8px 9px;
+                margin-top: 6px;
+                background: var(--panel2)
+            }
+
+            .act .h {
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                justify-content: space-between
+            }
+
+            .act .x {
+                font-size: 12.5px;
+                font-weight: 600
+            }
+
+            .act .w {
+                font-size: 11.5px;
+                color: var(--muted);
+                margin: 3px 0 6px
+            }
+
+            .act .b {
+                display: flex;
+                gap: 6px
+            }
+
+            #toasts {
+                position: fixed;
+                right: 16px;
+                bottom: 16px;
+                display: grid;
+                gap: 8px;
+                z-index: 9;
+                max-width: 340px
+            }
+
+            .toast {
+                background: var(--panel);
+                border: 1px solid var(--bad);
+                border-radius: 10px;
+                padding: 10px 12px;
+                font-size: 12.5px;
+                box-shadow: 0 6px 20px rgba(0,0,0,.25);
+                animation: slide .4s ease
+            }
+
+            .toast b {
+                display: block;
+                color: var(--bad);
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: .07em;
+                margin-bottom: 2px
+            }
+
+            .foot {
+                padding: 4px 18px 16px;
+                color: var(--muted);
+                font-size: 11.5px
+            }
+
+            @media (max-width: 1180px) {
+                .grid {
+                    grid-template-columns:1fr
+                }
+
+                .pipe {
+                    grid-template-columns: repeat(4,1fr)
+                }
+
+                .kpis {
+                    grid-template-columns: repeat(3,1fr)
+                }
+            }
+
+            @media (prefers-reduced-motion:reduce) {
+                * {
+                    animation: none!important
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <header class="top">
+            <div class="brand">
+                <div class="logo" aria-hidden="true">TI</div>
+                <div>
+                    <h1>Threat Intel to Action</h1>
+                    <div class="sub">AI agents check security advisories against our applications and systems. A person approves every action.</div>
+                </div>
+                <span class="sim" title="Nothing on this page contacts a real system">SIMULATION</span>
+            </div>
+            <div class="ctrl" id="ctrl">
+                <button class="btn primary" data-do="auto">Run full demo</button>
+                <span class="sep"></span>
+                <span class="lab">Inject</span>
+                <button class="btn" data-inject="A">Critical RCE</button>
+                <button class="btn" data-inject="B">Not applicable</button>
+                <button class="btn" data-inject="C">Needs a human</button>
+                <span class="sep"></span>
+                <span class="lab">Speed</span>
+                <button class="btn" data-speed="1" aria-pressed="true">1x</button>
+                <button class="btn" data-speed="2" aria-pressed="false">2x</button>
+                <button class="btn" data-speed="4" aria-pressed="false">4x</button>
+                <span class="sep"></span>
+                <button class="btn" data-do="pause" aria-pressed="false">Pause</button>
+                <button class="btn" data-do="reset">Reset</button>
+                <button class="btn" data-do="theme" title="Switch light and dark">Theme</button>
+            </div>
+        </header>
+        <section class="kpis" aria-label="Today">
+            <div class="kpi">
+                <b id="k-proc">0</b>
+                <span>Advisories processed</span>
+            </div>
+            <div class="kpi">
+                <b id="k-aff">0</b>
+                <span>Affected</span>
+            </div>
+            <div class="kpi">
+                <b id="k-na">0</b>
+                <span>Dismissed with a reason</span>
+            </div>
+            <div class="kpi">
+                <b id="k-time">-</b>
+                <span>Time to brief, last advisory</span>
+            </div>
+            <div class="kpi">
+                <b id="k-saved">0 min</b>
+                <span>Analyst time saved (estimate)</span>
+            </div>
+        </section>
+        <main class="grid">
+            <section class="panel" aria-label="Advisory feed">
+                <div class="ph">
+                    <h2>Advisory feed</h2>
+                    <span class="pill" id="feed-count">0</span>
+                </div>
+                <div class="pb" id="feed">
+                    <div class="empty">
+                        Waiting for advisories.<br>Press <b>Run full demo</b> or inject one.
+                    </div>
+                </div>
+            </section>
+            <div style="display:grid;gap:12px;min-width:0">
+                <section class="panel" aria-label="Agent pipeline">
+                    <div class="ph">
+                        <h2>Agent pipeline</h2>
+                        <span class="pill" id="run-id">idle</span>
+                    </div>
+                    <div class="pb">
+                        <div class="pipe" id="pipe"></div>
+                        <div class="sum" id="sum"></div>
+                    </div>
+                </section>
+                <section class="panel" aria-label="Resource checks">
+                    <div class="ph">
+                        <h2>Resource checks: Google Cloud, GitHub and Semgrep (read-only)</h2>
+                        <span class="pill" id="res-count">0 checked</span>
+                    </div>
+                    <div class="pb">
+                        <div class="res" id="res">
+                            <div class="empty">Agents connect to resources here once an advisory names a product.</div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <div style="display:grid;gap:12px;min-width:0">
+                <section class="panel" aria-label="Live agent activity">
+                    <div class="ph">
+                        <h2>Live agent activity (audit trail)</h2>
+                        <span class="pill" id="live">idle</span>
+                    </div>
+                    <div class="log" id="log" role="log" aria-live="off"></div>
+                </section>
+                <section class="panel" aria-label="Brief">
+                    <div class="ph">
+                        <h2>Brief and actions</h2>
+                        <span class="pill" id="brief-state">none</span>
+                    </div>
+                    <div class="pb brief" id="brief">
+                        <div class="empty">The brief appears when the agents finish.</div>
+                    </div>
+                </section>
+            </div>
+        </main>
+        <div id="toasts" aria-live="polite"></div>
+        <p class="foot">Simulation for demonstration. Advisories, CVE identifiers, hosts, addresses and results are fictional, and no real system is contacted. In the real service every connection shown is a read-only API call, and nothing is changed without an analyst's approval. Email and Teams alerts are simulated.</p>
+        <script>
+            (function() {
+                "use strict";
+                var STAGES = [["extract", "Extractor", "Reads the advisory into facts"], ["match", "Inventory matcher", "Finds the product in code and in what we run"], ["exposure", "Exposure checker", "Reads live config in GCP"], ["hunt", "Hunt runner", "Searches logs for indicators"], ["verify", "Verifier", "Re-checks from a fresh context"], ["brief", "Brief writer", "Writes the one-page brief"], ["approve", "Analyst approval", "A person approves every action"]];
+
+                /* ---------- scenario builder ---------- */
+                function Builder() {
+                    this.ev = [];
+                }
+                Builder.prototype.log = function(d, a, m, c) {
+                    this.ev.push({
+                        d: d,
+                        t: "log",
+                        a: a,
+                        m: m,
+                        c: c || ""
+                    });
+                    return this;
+                }
+                ;
+                Builder.prototype.stage = function(d, id, s, sum) {
+                    this.ev.push({
+                        d: d,
+                        t: "stage",
+                        id: id,
+                        s: s,
+                        sum: sum || ""
+                    });
+                    return this;
+                }
+                ;
+                Builder.prototype.fact = function(d, k, v) {
+                    this.ev.push({
+                        d: d,
+                        t: "fact",
+                        k: k,
+                        v: v
+                    });
+                    return this;
+                }
+                ;
+                Builder.prototype.check = function(agent, id, api, status, detail, color) {
+                    this.ev.push({
+                        d: 350,
+                        t: "res",
+                        id: id,
+                        s: "connecting",
+                        detail: "Connecting: " + api
+                    });
+                    this.ev.push({
+                        d: 0,
+                        t: "log",
+                        a: agent,
+                        m: "GET " + api + " (read-only)"
+                    });
+                    this.ev.push({
+                        d: 900,
+                        t: "res",
+                        id: id,
+                        s: status,
+                        detail: detail
+                    });
+                    this.ev.push({
+                        d: 0,
+                        t: "log",
+                        a: agent,
+                        m: id + ": " + detail,
+                        c: color || ""
+                    });
+                    return this;
+                }
+                ;
+                Builder.prototype.notify = function(d, ch, m) {
+                    this.ev.push({
+                        d: d,
+                        t: "notify",
+                        ch: ch,
+                        m: m
+                    });
+                    return this;
+                }
+                ;
+                Builder.prototype.done = function(d, v) {
+                    this.ev.push({
+                        d: d,
+                        t: "verdict",
+                        v: v
+                    });
+                    return this;
+                }
+                ;
+
+                function scenarioA() {
+                    var b = new Builder();
+                    b.log(0, "Feed watcher", "New advisory from vendor security feed. Severity Critical. Exploitation reported.", "c-bad").stage(500, "extract", "running").log(300, "Extractor", "Reading advisory text. It is untrusted input and is handled as data only.").fact(1100, "Product", "nginx web server").fact(350, "Affected", "1.25.0 to 1.27.3, only with the HTTP/3 module enabled").fact(350, "Fixed in", "1.27.4").fact(350, "Indicators", "1 request path, 1 source address").stage(300, "extract", "done", "Facts extracted, each with its source sentence").log(0, "Extractor", "4 facts extracted. Every fact carries the sentence it came from.", "c-good").stage(500, "match", "running").log(200, "Inventory matcher", "Looking for nginx in Cloud Asset Inventory, Artifact Registry and Cloud Run.").check("Inventory matcher", "web-prod-01", "cloudasset.googleapis.com/v1 assets: compute Instance", "affected", "nginx 1.27.2 in the affected range", "c-bad").check("Inventory matcher", "web-prod-02", "osconfig.googleapis.com/v1 inventory: installed packages", "affected", "nginx 1.27.2 in the affected range", "c-bad").check("Inventory matcher", "web-prod-03", "osconfig.googleapis.com/v1 inventory: installed packages", "affected", "nginx 1.27.2 in the affected range", "c-bad").check("Inventory matcher", "web-stg-01", "osconfig.googleapis.com/v1 inventory: installed packages", "clear", "nginx 1.27.4, already on the fixed version", "c-good").check("Inventory matcher", "prod-gke / ingress", "container.googleapis.com/v1 clusters, workload images", "affected", "ingress controller image ships nginx 1.25.5", "c-bad").check("Inventory matcher", "portal-frontend", "run.googleapis.com/v2 services, revision image SBOM", "partial", "nginx 1.27.2 in range. Feature check pending.", "c-warn").check("Inventory matcher", "billing-db", "sqladmin.googleapis.com/v1 instances", "clear", "Cloud SQL. Product not present.", "c-good").check("Inventory matcher", "GitHub: infra-images", "api.github.com code search: Dockerfiles that pin nginx", "affected", "Base image pins nginx 1.27.2. This repo builds the affected images.", "c-bad").stage(300, "match", "done", "6 assets run nginx. 5 are on an affected version.").stage(500, "exposure", "running").log(200, "Exposure checker", "Checking whether the vulnerable feature is on, and whether it is reachable from the internet.").check("Exposure checker", "web-prod-01", "osconfig file read: /etc/nginx/nginx.conf", "affected", "HTTP/3 enabled (listen 443 quic). Exploitable as configured.", "c-bad").check("Exposure checker", "portal-frontend", "run.googleapis.com/v2 revision config", "clear", "HTTP/3 module not loaded. Not exploitable as configured.", "c-good").check("Exposure checker", "ext-https-lb", "compute.googleapis.com/v1 forwardingRules", "note", "Internet-facing. Forwards UDP 443 to web-prod and the GKE ingress.", "c-warn").check("Exposure checker", "edge-default", "compute.googleapis.com/v1 securityPolicies (Cloud Armor)", "gap", "No rule covers the exploit path. Mitigation gap.", "c-warn").stage(300, "exposure", "done", "4 assets exploitable and internet-facing. No WAF rule.").stage(500, "hunt", "running").log(200, "Hunt runner", "Bounded hunt: last 14 days, 500 rows max, read-only.").check("Hunt runner", "Cloud Logging", "logging.googleapis.com/v2 entries:list, filter on the exploit path", "note", "2 matching requests from 203.0.113.44. Both returned 400. No success.", "c-warn").check("Hunt runner", "Security Command Center", "securitycenter.googleapis.com/v2 findings", "clear", "No related finding on these assets.", "c-good").stage(300, "hunt", "done", "Scanning seen, no sign of successful exploitation").stage(500, "verify", "running").log(200, "Verifier", "Fresh context. Re-reading version and config for each asset marked affected.").log(250, "Verifier", "4 of 4 confirmed. portal-frontend correctly downgraded: feature is off.", "c-good").stage(200, "verify", "done", "4 of 4 affected assets confirmed").stage(400, "brief", "running").log(300, "Brief writer", "Brief ready. 3 actions drafted. No change is made until an analyst approves.").notify(300, "Teams", "Viable threat alert posted to the Security On-Call channel, with the brief attached").notify(300, "Email", "Alert sent to the security on-call list and the 2 owning teams").stage(200, "brief", "done", "Brief, 3 drafted actions, alerts sent").stage(200, "approve", "waiting", "3 actions waiting").done(0, {
+                        cls: "bad",
+                        label: "AFFECTED",
+                        manual: 60,
+                        text: "We run the affected nginx version with HTTP/3 enabled on 4 internet-facing assets. Scanning for the flaw has started, with no sign of success.",
+                        evidence: ["web-prod-01, 02, 03: nginx 1.27.2 with HTTP/3 on", "prod-gke ingress controller: nginx 1.25.5 with HTTP/3 on", "Load balancer forwards UDP 443 from the internet to all four", "GitHub: the infra-images repo pins the affected base image, so rebuilds stay affected until it changes", "Cloud Logging: 2 probe requests from one address, both rejected"],
+                        unknown: ["Hosts without the OS inventory agent were not checked (2 of 61 VMs)"],
+                        actions: [{
+                            tier: "T1",
+                            what: "Create patch tickets",
+                            why: "Upgrade to 1.27.4 and bump the pinned base image in infra-images. One ticket per owning team, due in 48 hours.",
+                            result: "SEC-4821 and SEC-4822 created"
+                        }, {
+                            tier: "T2",
+                            what: "Draft Cloud Armor rule",
+                            why: "Blocks the exploit path at the edge until patching is done. Named approver applies it.",
+                            result: "Rule draft sent to the network approver"
+                        }, {
+                            tier: "T1",
+                            what: "Draft detection rule",
+                            why: "Alerts on the exploit path with a 2xx response.",
+                            result: "Pull request opened in the detection repo"
+                        }]
+                    });
+                    return {
+                        id: "A",
+                        adv: {
+                            id: "ADV-2026-1187",
+                            cve: "CVE-2026-99104",
+                            sev: "Critical",
+                            src: "Vendor security feed",
+                            title: "Remote code execution in nginx HTTP/3 request handling",
+                            note: "Exploitation in the wild reported"
+                        },
+                        events: b.ev
+                    };
+                }
+                function scenarioB() {
+                    var b = new Builder();
+                    b.log(0, "Feed watcher", "New advisory from a government alert feed. Severity High.").stage(500, "extract", "running").log(300, "Extractor", "Reading advisory text as data.").fact(600, "Product", "Tomcat application server").fact(300, "Affected", "10.1.0 to 10.1.33").fact(300, "Fixed in", "10.1.34").stage(300, "extract", "done", "Facts extracted").stage(400, "match", "running").log(200, "Inventory matcher", "Looking for Tomcat across compute, containers and serverless.").check("Inventory matcher", "Cloud Asset Inventory", "cloudasset.googleapis.com/v1 assets:searchAllResources", "clear", "61 VMs, 14 Cloud Run services, 2 GKE clusters. No Tomcat package.", "c-good").check("Inventory matcher", "Artifact Registry", "artifactregistry.googleapis.com/v1 images, SBOM search", "clear", "212 images searched. No Tomcat component.", "c-good").check("Inventory matcher", "GitHub: all repos", "api.github.com orgs dependency graph (SBOM export)", "clear", "148 repos. No Tomcat in any lockfile or build file.", "c-good").log(300, "Inventory matcher", "Inventory coverage is 59 of 61 VMs. The 2 gaps are listed in the brief.", "c-warn").stage(300, "match", "done", "Product not found in any inventory source").stage(300, "exposure", "skipped", "Skipped: nothing to check").stage(150, "hunt", "skipped", "Skipped: nothing to hunt for").stage(300, "verify", "running").log(300, "Verifier", "Searched again under the names tomcat, catalina and the embedded package name. Still nothing.", "c-good").stage(200, "verify", "done", "Dismissal confirmed with a second search").stage(300, "brief", "running").log(250, "Brief writer", "Logged to the daily digest with its reason, so the dismissal can be audited.").stage(200, "brief", "done", "Digest entry written").stage(200, "approve", "done", "Nothing to approve").done(0, {
+                        cls: "good",
+                        label: "NOT AFFECTED",
+                        manual: 20,
+                        text: "No Tomcat was found in Cloud Asset Inventory, OS inventory, 212 container image SBOMs or any of 148 GitHub repos. The dismissal is recorded with its reason.",
+                        evidence: ["Cloud Asset Inventory: no matching package on 59 VMs", "Artifact Registry: no Tomcat component in 212 images", "GitHub dependency graph: no Tomcat in 148 repos", "Verifier repeated the search under 3 alternative names"],
+                        unknown: ["2 VMs have no inventory agent, so they could not be checked"],
+                        actions: []
+                    });
+                    return {
+                        id: "B",
+                        adv: {
+                            id: "ADV-2026-1188",
+                            cve: "CVE-2026-99117",
+                            sev: "High",
+                            src: "Government alert feed",
+                            title: "Authentication bypass in Tomcat application server",
+                            note: "No exploitation reported"
+                        },
+                        events: b.ev
+                    };
+                }
+                function scenarioC() {
+                    var b = new Builder();
+                    b.log(0, "Feed watcher", "New item from a security research blog. Severity High.").stage(500, "extract", "running").log(300, "Extractor", "Reading the blog post as data. It contains a line addressed to AI tools, which is ignored.", "c-warn").fact(500, "Product", "A Java messaging library").fact(300, "Affected", "Below 5.2.0, only when remote object messages are enabled").fact(300, "Fixed in", "5.2.0").stage(300, "extract", "done", "Facts extracted. One injected instruction ignored.").stage(200, "match", "running").log(200, "Inventory matcher", "Supply chain check: code dependencies first, then what is deployed.").check("Inventory matcher", "Semgrep Supply Chain", "semgrep.dev/api/v1 supply chain findings for the library", "affected", "3 repos use an affected version. Vulnerable call is reachable in 1 (ledger-sync).", "c-bad").check("Inventory matcher", "GitHub Dependabot", "api.github.com orgs dependabot alerts, filtered to the package", "note", "3 open alerts match. 2 repos already have an upgrade pull request.", "c-warn").check("Inventory matcher", "payments-worker", "artifactregistry.googleapis.com/v1 image SBOM", "affected", "Library 5.1.4 in the affected range", "c-bad").check("Inventory matcher", "notify-service", "artifactregistry.googleapis.com/v1 image SBOM", "affected", "Library 5.0.9 in the affected range", "c-bad").check("Inventory matcher", "ledger-sync", "artifactregistry.googleapis.com/v1 image SBOM", "affected", "Library 5.1.4 in the affected range", "c-bad").stage(300, "match", "done", "3 repos and 3 deployed services use an affected version").stage(200, "exposure", "running").log(200, "Exposure checker", "The flaw needs a feature flag. Reading each service's deployed configuration.").check("Exposure checker", "payments-worker", "run.googleapis.com/v2 revision env and mounted config", "clear", "Remote object messages disabled in config", "c-good").check("Exposure checker", "notify-service", "container.googleapis.com/v1 ConfigMap read", "clear", "Remote object messages disabled in config", "c-good").check("Exposure checker", "ledger-sync", "secretmanager.googleapis.com/v1 (metadata only)", "unknown", "Flag is set from a secret the agent may not read. Cannot tell.", "c-warn").stage(300, "exposure", "done", "2 not exploitable, 1 cannot be determined").stage(200, "hunt", "running").check("Hunt runner", "Cloud Logging", "logging.googleapis.com/v2 entries:list, filter on deserialization errors", "clear", "No matching errors in 14 days", "c-good").stage(300, "hunt", "done", "No indicators found").stage(200, "verify", "running").log(400, "Verifier", "Unknown is not safe. Semgrep shows the call is reachable in ledger-sync, so it stays open until its owner confirms the flag.", "c-warn").stage(200, "verify", "done", "Verdict held at possibly affected").stage(200, "brief", "running").log(300, "Brief writer", "Brief ready. 2 actions drafted for approval.").stage(200, "brief", "done", "Brief and 2 drafted actions").stage(200, "approve", "waiting", "2 actions waiting").done(0, {
+                        cls: "warn",
+                        label: "POSSIBLY AFFECTED",
+                        manual: 45,
+                        text: "Semgrep and GitHub show the affected library in three repos, and all three are deployed. Two have the vulnerable feature turned off. For ledger-sync the setting lives in a secret the agents are not allowed to read, so a person has to confirm it.",
+                        evidence: ["Semgrep Supply Chain: affected version in 3 repos, vulnerable call reachable only in ledger-sync", "GitHub Dependabot: 3 open alerts, 2 repos already have an upgrade pull request", "payments-worker and notify-service: feature disabled in deployed config", "ledger-sync: library 5.1.4, feature flag unreadable", "Cloud Logging: no deserialization errors in 14 days"],
+                        unknown: ["ledger-sync feature flag (stored in Secret Manager, outside the agents' access)"],
+                        actions: [{
+                            tier: "T1",
+                            what: "Ask the ledger-sync owner to confirm the flag",
+                            why: "One question with the evidence attached. The verdict updates when they answer.",
+                            result: "Question sent to the ledger team channel"
+                        }, {
+                            tier: "T1",
+                            what: "Create upgrade tickets for all 3 services",
+                            why: "Upgrade to 5.2.0 on the normal schedule, since the feature is off where it could be checked.",
+                            result: "SEC-4830, SEC-4831 and SEC-4832 created"
+                        }]
+                    });
+                    return {
+                        id: "C",
+                        adv: {
+                            id: "ADV-2026-1189",
+                            cve: "CVE-2026-99131",
+                            sev: "High",
+                            src: "Security research blog",
+                            title: "Unsafe deserialization in a Java messaging library",
+                            note: "Needs a non-default feature"
+                        },
+                        events: b.ev
+                    };
+                }
+                var SCEN = {
+                    A: scenarioA,
+                    B: scenarioB,
+                    C: scenarioC
+                };
+
+                /* ---------- state ---------- */
+                var runs = []
+                  , byKey = {}
+                  , queue = []
+                  , cur = null
+                  , selected = null
+                  , follow = true
+                  , speed = 1
+                  , paused = false
+                  , timer = null
+                  , seq = 0;
+                var kpi = {
+                    proc: 0,
+                    aff: 0,
+                    na: 0,
+                    saved: 0,
+                    last: "-"
+                };
+                function $(id) {
+                    return document.getElementById(id);
+                }
+                function esc(s) {
+                    return String(s).replace(/[&<>"']/g, function(c) {
+                        return {
+                            "&": "&amp;",
+                            "<": "&lt;",
+                            ">": "&gt;",
+                            '"': "&quot;",
+                            "'": "&#39;"
+                        }[c];
+                    });
+                }
+                function now() {
+                    var d = new Date();
+                    function p(n) {
+                        return (n < 10 ? "0" : "") + n;
+                    }
+                    return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+                }
+
+                function inject(key) {
+                    var sc = SCEN[key]();
+                    seq++;
+                    var run = {
+                        key: "r" + seq,
+                        sc: sc,
+                        adv: sc.adv,
+                        state: "queued",
+                        stages: {},
+                        facts: [],
+                        notes: [],
+                        res: [],
+                        resIdx: {},
+                        log: [],
+                        verdict: null,
+                        i: 0,
+                        simMs: 0,
+                        arrived: now()
+                    };
+                    runs.unshift(run);
+                    byKey[run.key] = run;
+                    queue.push(run);
+                    if (!cur || !selected) {
+                        selected = run.key;
+                    }
+                    renderAll();
+                    if (!cur) {
+                        next();
+                    }
+                }
+                function next() {
+                    cur = queue.shift() || null;
+                    if (!cur) {
+                        $("live").textContent = "idle";
+                        $("live").className = "pill";
+                        return;
+                    }
+                    cur.state = "running";
+                    if (follow) {
+                        selected = cur.key;
+                    }
+                    $("live").textContent = "live";
+                    $("live").className = "pill info";
+                    renderAll();
+                    step();
+                }
+                function step() {
+                    if (!cur || paused) {
+                        return;
+                    }
+                    var ev = cur.sc.events[cur.i];
+                    if (!ev) {
+                        cur.state = "done";
+                        renderFeed();
+                        next();
+                        return;
+                    }
+                    timer = setTimeout(function() {
+                        timer = null;
+                        var run = cur;
+                        run.simMs += ev.d;
+                        apply(run, ev);
+                        run.i++;
+                        step();
+                    }, ev.d / speed);
+                }
+                function apply(run, ev) {
+                    var sel = run.key === selected;
+                    if (ev.t === "log") {
+                        var row = {
+                            time: now(),
+                            a: ev.a,
+                            m: ev.m,
+                            c: ev.c
+                        };
+                        run.log.push(row);
+                        if (sel) {
+                            appendLog(row);
+                        }
+                    } else if (ev.t === "stage") {
+                        run.stages[ev.id] = {
+                            s: ev.s,
+                            sum: ev.sum
+                        };
+                        if (sel) {
+                            renderPipe();
+                        }
+                    } else if (ev.t === "fact") {
+                        run.facts.push([ev.k, ev.v]);
+                        if (sel) {
+                            renderPipe();
+                        }
+                    } else if (ev.t === "res") {
+                        var r = run.resIdx[ev.id];
+                        if (!r) {
+                            r = {
+                                id: ev.id,
+                                s: "",
+                                detail: "",
+                                kind: KIND[ev.id] || kindOf(ev.detail)
+                            };
+                            run.resIdx[ev.id] = r;
+                            run.res.push(r);
+                        }
+                        r.s = ev.s;
+                        r.detail = ev.detail;
+                        if (sel) {
+                            renderRes();
+                        }
+                    } else if (ev.t === "notify") {
+                        var nrow = {
+                            time: now(),
+                            a: "Notifier",
+                            m: ev.ch + ": " + ev.m + " (simulated)",
+                            c: "c-bad"
+                        };
+                        run.log.push(nrow);
+                        run.notes.push([ev.ch, ev.m]);
+                        toast(ev.ch, ev.m);
+                        if (sel) {
+                            appendLog(nrow);
+                        }
+                    } else if (ev.t === "verdict") {
+                        run.verdict = ev.v;
+                        run.verdict.actions.forEach(function(a) {
+                            a.state = "pending";
+                        });
+                        kpi.proc++;
+                        if (ev.v.cls === "good") {
+                            kpi.na++;
+                        } else {
+                            kpi.aff++;
+                        }
+                        kpi.last = Math.round(run.simMs / 1000) + " s";
+                        kpi.saved += ev.v.manual;
+                        renderKpis();
+                        renderFeed();
+                        if (sel) {
+                            renderBrief();
+                        }
+                    }
+                }
+                var KIND = {
+                    "web-prod-01": "Compute Engine VM",
+                    "web-prod-02": "Compute Engine VM",
+                    "web-prod-03": "Compute Engine VM",
+                    "web-stg-01": "Compute Engine VM",
+                    "prod-gke / ingress": "GKE workload",
+                    "portal-frontend": "Cloud Run service",
+                    "billing-db": "Cloud SQL",
+                    "ext-https-lb": "HTTPS load balancer",
+                    "edge-default": "Cloud Armor policy",
+                    "payments-worker": "Cloud Run service",
+                    "notify-service": "GKE workload",
+                    "ledger-sync": "Cloud Run service",
+                    "Semgrep Supply Chain": "Code dependencies",
+                    "GitHub Dependabot": "GitHub",
+                    "GitHub: infra-images": "GitHub repository",
+                    "GitHub: all repos": "GitHub"
+                };
+                function toast(ch, m) {
+                    var t = document.createElement("div");
+                    t.className = "toast";
+                    t.innerHTML = "<b>" + esc(ch) + "</b>" + esc(m);
+                    $("toasts").appendChild(t);
+                    setTimeout(function() {
+                        t.remove();
+                    }, 6000 / Math.min(speed, 4) + 1500);
+                }
+                function kindOf(detail) {
+                    var m = /Connecting: (\w+)\./.exec(detail) || [];
+                    return {
+                        cloudasset: "Cloud Asset Inventory",
+                        osconfig: "Compute Engine VM",
+                        container: "GKE",
+                        run: "Cloud Run",
+                        sqladmin: "Cloud SQL",
+                        compute: "Network edge",
+                        logging: "Cloud Logging",
+                        securitycenter: "Security Command Center",
+                        artifactregistry: "Artifact Registry image",
+                        secretmanager: "Cloud Run service"
+                    }[m[1]] || "Resource";
+                }
+
+                /* ---------- rendering ---------- */
+                var RES_LABEL = {
+                    connecting: ["connecting", "info"],
+                    affected: ["affected", "bad"],
+                    clear: ["clear", "good"],
+                    gap: ["gap", "warn"],
+                    unknown: ["cannot tell", "warn"],
+                    partial: ["in range", "warn"],
+                    note: ["exposure", "info"]
+                };
+                function renderAll() {
+                    renderFeed();
+                    renderPipe();
+                    renderRes();
+                    renderLog();
+                    renderBrief();
+                    renderKpis();
+                }
+                function renderKpis() {
+                    $("k-proc").textContent = kpi.proc;
+                    $("k-aff").textContent = kpi.aff;
+                    $("k-na").textContent = kpi.na;
+                    $("k-time").textContent = kpi.last;
+                    $("k-saved").textContent = kpi.saved + " min";
+                }
+                function renderFeed() {
+                    $("feed-count").textContent = runs.length;
+                    if (!runs.length) {
+                        $("feed").innerHTML = '<div class="empty">Waiting for advisories.<br>Press <b>Run full demo</b> or inject one.</div>';
+                        return;
+                    }
+                    $("feed").innerHTML = runs.map(function(r) {
+                        var st = r.verdict ? '<span class="pill ' + r.verdict.cls + '">' + esc(r.verdict.label) + '</span>' : (r.state === "running" ? '<span class="pill info"><span class="spin"></span>analyzing</span>' : '<span class="pill">queued</span>');
+                        return '<button class="adv" data-sel="' + r.key + '" aria-current="' + (r.key === selected) + '"><div class="r"><span class="pill ' + (r.adv.sev === "Critical" ? "bad" : "warn") + '">' + esc(r.adv.sev) + '</span>' + st + '</div><div class="t">' + esc(r.adv.title) + '</div><div class="m">' + esc(r.adv.id) + ' · ' + esc(r.adv.cve) + ' · ' + esc(r.adv.src) + '<br>' + esc(r.adv.note) + ' · arrived ' + r.arrived + '</div></button>';
+                    }).join("");
+                }
+                function renderPipe() {
+                    var r = byKey[selected];
+                    $("run-id").textContent = r ? r.adv.id : "idle";
+                    $("pipe").innerHTML = STAGES.map(function(s) {
+                        var st = r && r.stages[s[0]] || {
+                            s: "idle",
+                            sum: ""
+                        };
+                        var lab = {
+                            idle: '<span class="pill">idle</span>',
+                            running: '<span class="pill info"><span class="spin"></span>running</span>',
+                            done: '<span class="pill good">done</span>',
+                            waiting: '<span class="pill warn">waiting</span>',
+                            skipped: '<span class="pill">skipped</span>'
+                        }[st.s];
+                        return '<div class="stage ' + st.s + '"><div class="n">' + s[1] + '</div><div class="d">' + esc(st.sum || s[2]) + '</div><div class="s">' + lab + '</div></div>';
+                    }).join("");
+                    $("sum").innerHTML = r && r.facts.length ? r.facts.map(function(f) {
+                        return '<div><b>' + esc(f[0]) + '</b>' + esc(f[1]) + '</div>';
+                    }).join("") : '<div style="color:var(--muted)">Extracted facts appear here.</div>';
+                }
+                function renderRes() {
+                    var r = byKey[selected];
+                    if (!r || !r.res.length) {
+                        $("res").innerHTML = '<div class="empty">Agents connect to resources here once an advisory names a product.</div>';
+                        $("res-count").textContent = "0 checked";
+                        return;
+                    }
+                    $("res-count").textContent = r.res.filter(function(x) {
+                        return x.s !== "connecting";
+                    }).length + " checked";
+                    $("res").innerHTML = r.res.map(function(x) {
+                        var l = RES_LABEL[x.s] || ["", ""];
+                        return '<div class="rc ' + x.s + '"><div class="k">' + esc(x.kind) + '</div><div class="nm">' + esc(x.id) + '</div><div class="dt">' + esc(x.detail) + '</div><span class="pill ' + l[1] + '">' + (x.s === "connecting" ? '<span class="spin"></span>' : '') + l[0] + '</span></div>';
+                    }).join("");
+                }
+                function logRow(row) {
+                    return '<div><time>' + row.time + '</time> <span class="a">' + esc(row.a) + '</span> <span class="' + row.c + '">' + esc(row.m) + '</span></div>';
+                }
+                function renderLog() {
+                    var r = byKey[selected];
+                    $("log").innerHTML = r ? r.log.map(logRow).join("") : "";
+                    $("log").scrollTop = $("log").scrollHeight;
+                }
+                function appendLog(row) {
+                    var el = $("log");
+                    el.insertAdjacentHTML("beforeend", logRow(row));
+                    el.scrollTop = el.scrollHeight;
+                }
+                function renderBrief() {
+                    var r = byKey[selected]
+                      , v = r && r.verdict;
+                    if (!v) {
+                        $("brief").innerHTML = '<div class="empty">' + (r ? "Agents are still working on this advisory." : "The brief appears when the agents finish.") + '</div>';
+                        $("brief-state").textContent = r ? "in progress" : "none";
+                        $("brief-state").className = "pill";
+                        return;
+                    }
+                    var pend = v.actions.filter(function(a) {
+                        return a.state === "pending";
+                    }).length;
+                    $("brief-state").textContent = v.actions.length ? (pend ? pend + " to approve" : "all decided") : "logged";
+                    $("brief-state").className = "pill " + (pend ? "warn" : "good");
+                    var h = '<div class="verdict"><span class="big ' + v.cls + '">' + esc(v.label) + '</span><span style="color:var(--muted);font-size:12px">' + esc(r.adv.cve) + ' · brief in ' + Math.round(r.simMs / 1000) + ' s</span></div><p>' + esc(v.text) + '</p>';
+                    h += '<h3>Evidence</h3><ul>' + v.evidence.map(function(e) {
+                        return '<li>' + esc(e) + '</li>';
+                    }).join("") + '</ul>';
+                    if (r.notes.length) {
+                        h += '<h3>Notifications sent</h3><ul>' + r.notes.map(function(n) {
+                            return '<li><b>' + esc(n[0]) + ':</b> ' + esc(n[1]) + '</li>';
+                        }).join("") + '</ul>';
+                    } else if (v.cls !== "bad") {
+                        h += '<h3>Notifications</h3><p style="color:var(--muted)">None. Alerts go out only when a viable threat is confirmed.</p>';
+                    }
+                    h += '<h3>Could not check</h3><ul>' + v.unknown.map(function(e) {
+                        return '<li>' + esc(e) + '</li>';
+                    }).join("") + '</ul>';
+                    if (v.actions.length) {
+                        h += '<h3>Drafted actions</h3>' + v.actions.map(function(a, i) {
+                            var right = a.state === "pending" ? '<span class="pill warn">' + a.tier + ' approval</span>' : (a.state === "approved" ? '<span class="pill good">approved</span>' : '<span class="pill">rejected</span>');
+                            var body = a.state === "pending" ? '<div class="b"><button class="btn primary" data-act="approve" data-i="' + i + '">Approve</button><button class="btn" data-act="reject" data-i="' + i + '">Reject</button></div>' : (a.state === "approved" ? '<div class="w" style="color:var(--good);margin:0">' + esc(a.result) + ' (simulated)</div>' : '<div class="w" style="margin:0">Not sent.</div>');
+                            return '<div class="act"><div class="h"><span class="x">' + esc(a.what) + '</span>' + right + '</div><div class="w">' + esc(a.why) + '</div>' + body + '</div>';
+                        }).join("");
+                    } else {
+                        h += '<h3>Actions</h3><p style="color:var(--muted)">None needed. The dismissal and its reason are in the daily digest.</p>';
+                    }
+                    $("brief").innerHTML = h;
+                }
+
+                /* ---------- controls ---------- */
+                function setSpeed(n) {
+                    speed = n;
+                    document.querySelectorAll("[data-speed]").forEach(function(b) {
+                        b.setAttribute("aria-pressed", String(+b.getAttribute("data-speed") === n));
+                    });
+                }
+                function setPaused(p) {
+                    paused = p;
+                    var b = document.querySelector('[data-do="pause"]');
+                    b.setAttribute("aria-pressed", String(p));
+                    b.textContent = p ? "Resume" : "Pause";
+                    if (p) {
+                        clearTimeout(timer);
+                        timer = null;
+                    } else if (cur && !timer) {
+                        step();
+                    }
+                }
+                function reset() {
+                    clearTimeout(timer);
+                    timer = null;
+                    runs = [];
+                    byKey = {};
+                    queue = [];
+                    cur = null;
+                    selected = null;
+                    follow = true;
+                    seq = 0;
+                    kpi = {
+                        proc: 0,
+                        aff: 0,
+                        na: 0,
+                        saved: 0,
+                        last: "-"
+                    };
+                    setPaused(false);
+                    $("toasts").innerHTML = "";
+                    $("live").textContent = "idle";
+                    $("live").className = "pill";
+                    renderAll();
+                }
+                function auto() {
+                    reset();
+                    inject("A");
+                    inject("B");
+                    inject("C");
+                }
+                document.addEventListener("click", function(e) {
+                    var t = e.target.closest("button");
+                    if (!t) {
+                        return;
+                    }
+                    if (t.hasAttribute("data-inject")) {
+                        follow = true;
+                        inject(t.getAttribute("data-inject"));
+                    } else if (t.hasAttribute("data-speed")) {
+                        setSpeed(+t.getAttribute("data-speed"));
+                    } else if (t.hasAttribute("data-sel")) {
+                        selected = t.getAttribute("data-sel");
+                        follow = !!cur && cur.key === selected;
+                        renderAll();
+                    } else if (t.hasAttribute("data-act")) {
+                        var r = byKey[selected]
+                          , a = r.verdict.actions[+t.getAttribute("data-i")];
+                        a.state = t.getAttribute("data-act") === "approve" ? "approved" : "rejected";
+                        var row = {
+                            time: now(),
+                            a: "Analyst",
+                            m: (a.state === "approved" ? "Approved: " : "Rejected: ") + a.what + (a.state === "approved" ? ". " + a.result + " (simulated)." : "."),
+                            c: a.state === "approved" ? "c-good" : ""
+                        };
+                        r.log.push(row);
+                        appendLog(row);
+                        if (!r.verdict.actions.some(function(x) {
+                            return x.state === "pending";
+                        })) {
+                            r.stages.approve = {
+                                s: "done",
+                                sum: "All actions decided"
+                            };
+                            renderPipe();
+                        }
+                        renderBrief();
+                    } else {
+                        var d = t.getAttribute("data-do");
+                        if (d === "auto") {
+                            auto();
+                        } else if (d === "pause") {
+                            setPaused(!paused);
+                        } else if (d === "reset") {
+                            reset();
+                        } else if (d === "theme") {
+                            var root = document.documentElement
+                              , curT = root.getAttribute("data-theme") || (window.matchMedia && matchMedia("(prefers-color-scheme:light)").matches ? "light" : "dark");
+                            root.setAttribute("data-theme", curT === "light" ? "dark" : "light");
+                        }
+                    }
+                });
+                document.addEventListener("keydown", function(e) {
+                    if (e.code === "Space" && e.target === document.body) {
+                        e.preventDefault();
+                        setPaused(!paused);
+                    }
+                });
+                window.__demo = {
+                    inject: inject,
+                    auto: auto,
+                    setSpeed: setSpeed,
+                    reset: reset,
+                    state: function() {
+                        return {
+                            runs: runs,
+                            kpi: kpi,
+                            cur: cur
+                        };
+                    }
+                };
+                renderAll();
+                if (/[?&#]autoplay/.test(location.search + location.hash)) {
+                    setTimeout(auto, 800);
+                }
+            }
+            )();
+        </script>
+    </body>
 </html>
