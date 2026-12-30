@@ -738,7 +738,7 @@
             </div>
             <div class="kpi">
                 <b id="k-aff">0</b>
-                <span>Affected</span>
+                <span>Need attention</span>
             </div>
             <div class="kpi">
                 <b id="k-na">0</b>
@@ -1061,7 +1061,7 @@
                         verdict: null,
                         i: 0,
                         simMs: 0,
-                        arrived: now()
+                        arrived: ""
                     };
                     runs.unshift(run);
                     byKey[run.key] = run;
@@ -1082,6 +1082,7 @@
                         return;
                     }
                     cur.state = "running";
+                    cur.arrived = now();
                     if (follow) {
                         selected = cur.key;
                     }
@@ -1262,7 +1263,7 @@
                     }
                     $("feed").innerHTML = runs.map(function(r) {
                         var st = r.verdict ? '<span class="pill ' + r.verdict.cls + '">' + esc(r.verdict.label) + '</span>' : (r.state === "running" ? '<span class="pill info"><span class="spin"></span>analyzing</span>' : '<span class="pill">queued</span>');
-                        return '<button class="adv" data-sel="' + r.key + '" aria-current="' + (r.key === selected) + '"><div class="r"><span class="pill ' + (r.adv.sev === "Critical" ? "bad" : "warn") + '">' + esc(r.adv.sev) + '</span>' + st + '</div><div class="t">' + esc(r.adv.title) + '</div><div class="m">' + esc(r.adv.id) + ' · ' + esc(r.adv.cve) + ' · ' + esc(r.adv.src) + '<br>' + esc(r.adv.note) + ' · arrived ' + r.arrived + '</div></button>';
+                        return '<button class="adv" data-sel="' + r.key + '" aria-current="' + (r.key === selected) + '"><div class="r"><span class="pill ' + (r.adv.sev === "Critical" ? "bad" : "warn") + '">' + esc(r.adv.sev) + '</span>' + st + '</div><div class="t">' + esc(r.adv.title) + '</div><div class="m">' + esc(r.adv.id) + ' · ' + esc(r.adv.cve) + ' · ' + esc(r.adv.src) + '<br>' + esc(r.adv.note) + (r.arrived ? ' · arrived ' + r.arrived : ' · queued') + '</div></button>';
                     }).join("");
                 }
                 function renderPipe() {
